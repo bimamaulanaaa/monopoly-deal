@@ -1,26 +1,342 @@
 @import "tailwindcss";
 
+/*
+ * A round card table on a bright day.
+ *
+ * The reference is a box of cards spread on a pale cloth: white cards, hard
+ * saturated colour bands, dark ink. The previous dark-green casino felt fought
+ * the cards for attention; a light cloth lets them be the brightest thing on
+ * screen, which is correct, because the cards are the game.
+ */
+@theme {
+  /* The cloth over the table */
+  --color-cloth: #b9ccd8;
+  --color-cloth-lit: #dbe8f0;
+  --color-cloth-deep: #8ea6b6;
+  --color-cloth-edge: #6f8a9c;
+
+  /* The table's wooden rim and the rail your hand rests on */
+  --color-wood: #6d4430;
+  --color-wood-lit: #926044;
+  --color-wood-deep: #3d2419;
+
+  /* Accents */
+  --color-boxred: #d4262c;
+  --color-boxred-dim: #a81c21;
+  --color-ink: #1a1d23;
+  /*
+   * Measured against the cloth (#b9ccd8) and the pale seats (#fdfaf3). The
+   * previous #5c6874 scored 3.44 on cloth — under the 4.5 threshold — which is
+   * why labels like "bank", "deck" and the rent figures disappeared into it.
+   */
+  --color-ink-soft: #44505b;
+  /* Box red is the brand fill; as TEXT on cloth it only scored 3.09. */
+  --color-redink: #96171c;
+  --color-paper: #fffdf7;
+
+  --font-display: var(--font-display), ui-rounded, system-ui, sans-serif;
+  --font-body: var(--font-body), system-ui, sans-serif;
+}
+
 :root {
-  --background: #ffffff;
-  --foreground: #171717;
+  /* A radius scale, so everything is not the same 12px. */
+  --r-card: 9px;
+  --r-tile: 14px;
+  --r-panel: 20px;
+  --safe-b: env(safe-area-inset-bottom, 0px);
 }
 
-@theme inline {
-  --color-background: var(--background);
-  --color-foreground: var(--foreground);
-  --font-sans: var(--font-geist-sans);
-  --font-mono: var(--font-geist-mono);
-}
-
-@media (prefers-color-scheme: dark) {
-  :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
-  }
+html,
+body {
+  height: 100%;
+  overscroll-behavior: none;
 }
 
 body {
-  background: var(--background);
-  color: var(--foreground);
-  font-family: Arial, Helvetica, sans-serif;
+  background: var(--color-wood-deep);
+  color: var(--color-ink);
+  font-family: var(--font-body);
+  -webkit-font-smoothing: antialiased;
+  /* A card game should never rubber-band or text-select while tapping. */
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-tap-highlight-color: transparent;
+}
+
+/*
+ * The play surface.
+ *
+ * Plain cloth, no drawn table shape. An oval and then a poker-table stadium
+ * were both tried and both fought the cards for attention; the cards are the
+ * game, so the surface stays quiet.
+ */
+.cloth {
+  background-color: var(--color-cloth);
+  background-image:
+    radial-gradient(ellipse 90% 60% at 50% 0%, var(--color-cloth-lit), transparent 68%),
+    radial-gradient(ellipse 120% 90% at 50% 60%, transparent 40%, var(--color-cloth-deep) 100%),
+    repeating-linear-gradient(45deg, rgba(255, 255, 255, 0.05) 0 2px, transparent 2px 4px),
+    repeating-linear-gradient(-45deg, rgba(46, 74, 92, 0.045) 0 2px, transparent 2px 4px);
+}
+
+/* Where the dealer works: cloth worn a shade deeper by a thousand hands. */
+.dealer-spot {
+  border-radius: 999px;
+  background: radial-gradient(ellipse at center, rgba(72, 104, 124, 0.22), transparent 70%);
+}
+
+/*
+ * The rail: the near edge of the table, where your hand rests.
+ */
+.rail {
+  position: relative;
+  background: linear-gradient(
+    180deg,
+    var(--color-wood-lit) 0%,
+    var(--color-wood) 24%,
+    var(--color-wood-deep) 100%
+  );
+  box-shadow:
+    inset 0 1px 0 rgba(255, 226, 196, 0.28),
+    0 -16px 30px -12px rgba(0, 0, 0, 0.55);
+}
+
+/* Horizontal card rails: scrollable, snappy, no visible scrollbar. */
+.rail-scroll {
+  display: flex;
+  gap: 6px;
+  overflow-x: auto;
+  scroll-snap-type: x proximity;
+  scrollbar-width: none;
+  -webkit-overflow-scrolling: touch;
+}
+.rail-scroll::-webkit-scrollbar {
+  display: none;
+}
+.rail-scroll > * {
+  scroll-snap-align: center;
+  flex: 0 0 auto;
+}
+
+/* Section labels: small, spaced, quiet. */
+.eyebrow {
+  font-size: 9.5px;
+  font-weight: 700;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--color-ink-soft);
+}
+
+/* Numbers you read at a glance. */
+.numeral {
+  font-family: var(--font-display);
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.01em;
+}
+
+/* A seat at the table: a rival's area, sitting on the cloth. */
+.seat {
+  border-radius: var(--r-tile);
+  background: linear-gradient(180deg, rgba(255, 253, 247, 0.82), rgba(255, 253, 247, 0.62));
+  box-shadow:
+    0 1px 0 rgba(255, 255, 255, 0.9) inset,
+    0 2px 8px rgba(40, 62, 78, 0.18);
+}
+
+.seat-active {
+  box-shadow:
+    0 0 0 2px var(--color-boxred) inset,
+    0 2px 10px rgba(40, 62, 78, 0.26);
+}
+
+/*
+ * Motion.
+ *
+ * The table felt stiff because cards simply appeared. Every keyframe below is
+ * tied to a real event — a card dealt, a card landing, a charge arriving — so
+ * the movement reports what happened rather than decorating.
+ *
+ * All of it is disabled under prefers-reduced-motion at the bottom of the file.
+ */
+
+/* A card dealt from the deck into your hand: arrives from above, settling. */
+@keyframes deal-in {
+  from {
+    transform: translate(18px, -190px) rotate(-14deg) scale(0.82);
+    opacity: 0;
+  }
+  70% {
+    opacity: 1;
+  }
+  to {
+    transform: none;
+    opacity: 1;
+  }
+}
+.deal-in {
+  animation: deal-in 380ms cubic-bezier(0.22, 1, 0.32, 1) both;
+}
+
+/* A card put down on the table: a small overshoot, like it was placed. */
+@keyframes land {
+  from {
+    transform: translateY(-26px) scale(1.12);
+    opacity: 0;
+  }
+  60% {
+    transform: translateY(2px) scale(0.98);
+    opacity: 1;
+  }
+  to {
+    transform: none;
+    opacity: 1;
+  }
+}
+.land {
+  animation: land 300ms cubic-bezier(0.34, 1.4, 0.5, 1) both;
+}
+
+/* The discard pile taking a new top card. */
+@keyframes flip-in {
+  from {
+    transform: rotateY(85deg) translateY(-30px);
+    opacity: 0;
+  }
+  to {
+    transform: rotateY(-4deg);
+    opacity: 1;
+  }
+}
+.flip-in {
+  animation: flip-in 340ms cubic-bezier(0.22, 1, 0.32, 1) both;
+  transform-origin: center;
+}
+
+/* Something was taken from you, or you were charged. */
+@keyframes nudge {
+  0%, 100% { transform: translateX(0); }
+  20% { transform: translateX(-5px); }
+  40% { transform: translateX(5px); }
+  60% { transform: translateX(-3px); }
+  80% { transform: translateX(3px); }
+}
+.nudge {
+  animation: nudge 380ms ease-in-out both;
+}
+
+/* The deck reacting as a card is drawn off it. */
+@keyframes deck-pulse {
+  0%, 100% { transform: none; }
+  45% { transform: translateY(-4px) scale(1.03); }
+}
+.deck-pulse {
+  animation: deck-pulse 300ms ease-out both;
+}
+
+/* Winner's sets arriving one after another. */
+@keyframes trophy-in {
+  from {
+    transform: translateY(24px) scale(0.86) rotate(-6deg);
+    opacity: 0;
+  }
+  to {
+    transform: none;
+    opacity: 1;
+  }
+}
+.trophy-in {
+  animation: trophy-in 520ms cubic-bezier(0.2, 1.1, 0.35, 1) both;
+}
+
+@keyframes rise-fade {
+  from { transform: translateY(0); opacity: 1; }
+  to { transform: translateY(-38px); opacity: 0; }
+}
+.rise-fade {
+  animation: rise-fade 1100ms ease-out both;
+}
+
+/* A thrown emoji, arcing across the table towards a seat. */
+@keyframes lob {
+  0% {
+    transform: translate(0, 0) scale(0.6) rotate(0deg);
+    opacity: 0;
+  }
+  12% {
+    opacity: 1;
+  }
+  55% {
+    transform: translate(calc(var(--lob-x) * 0.55), calc(var(--lob-y) * 0.55 - 90px)) scale(1.5)
+      rotate(220deg);
+  }
+  88% {
+    transform: translate(var(--lob-x), var(--lob-y)) scale(1.15) rotate(420deg);
+    opacity: 1;
+  }
+  100% {
+    transform: translate(var(--lob-x), calc(var(--lob-y) + 10px)) scale(0.9) rotate(440deg);
+    opacity: 0;
+  }
+}
+.lob {
+  animation: lob 1100ms cubic-bezier(0.3, 0, 0.6, 1) both;
+}
+
+/* The seat that just got hit. */
+@keyframes splat {
+  0% { transform: scale(1); }
+  30% { transform: scale(0.96) rotate(-1.5deg); }
+  60% { transform: scale(1.02) rotate(1deg); }
+  100% { transform: scale(1); }
+}
+.splat {
+  animation: splat 420ms ease-out both;
+}
+
+@keyframes pop-in {
+  from {
+    transform: translateY(6px) scale(0.96);
+    opacity: 0;
+  }
+  to {
+    transform: none;
+    opacity: 1;
+  }
+}
+.pop-in {
+  animation: pop-in 160ms ease-out both;
+}
+
+@keyframes sheet-up {
+  from {
+    transform: translateY(100%);
+  }
+  to {
+    transform: none;
+  }
+}
+.sheet-up {
+  animation: sheet-up 220ms cubic-bezier(0.2, 0.9, 0.3, 1) both;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .pop-in,
+  .sheet-up,
+  .deal-in,
+  .land,
+  .flip-in,
+  .nudge,
+  .deck-pulse,
+  .trophy-in,
+  .rise-fade,
+  .lob,
+  .splat {
+    animation: none;
+  }
+}
+
+/* Keyboard users must be able to see where they are. */
+:focus-visible {
+  outline: 2px solid var(--color-boxred);
+  outline-offset: 2px;
 }

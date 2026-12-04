@@ -1,36 +1,66 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# Deal Cards
 
-## Getting Started
+A realtime multiplayer property-set card game. Collect complete sets of properties, charge rent, and use action cards to get ahead. Play against bots or invite friends into an online room.
 
-First, run the development server:
+Built with Next.js, React, TypeScript, Zustand and Supabase, and designed to run on Vercel.
 
-```bash
-npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
+## Features
+
+- **Online rooms**: create a room, share the code, and play turn by turn with up to several players.
+- **Bot opponents**: play solo against bots that follow the same rules as everyone else.
+- **Table talk**: a short chat at the table.
+- **Interactive tutorial**: the "How to play" screen reads its numbers from the game constants, so it cannot drift from the rules the engine enforces.
+- **Hidden information stays hidden**: the server sends each player only their own view of the game.
+
+## How realtime works
+
+The realtime channel is a doorbell, not a mail carrier. It carries only a tiny `{ kind, version, seq }` hint and never any game data. When a client hears it, it fetches its own authenticated view of the game. This keeps hidden cards safe by construction, works on serverless hosting with no WebSocket server, and means the transport can be swapped for plain polling.
+
+The server is authoritative. Every move is a stateless request handler that reads the room, computes the next state with the game engine, and commits it in one database transaction. Row level security is enabled with no policies, so the database is reachable only through the server.
+
+See [docs/ARCHITECTURE.draft.md](docs/ARCHITECTURE.draft.md) for the full design.
+
+## Project layout
+
+```
+src/game/        rules engine, deck, bot, hints, tutorial (pure TypeScript, unit tested)
+src/server/      room store, identity, move handling
+src/app/api/     room endpoints: join, start, move, say, version
+src/components/  table, cards, sheets, tutorial UI
+src/store/       client state (Zustand)
+supabase/        SQL migrations
+docs/            architecture, deployment, handover notes
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+## Running locally
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+```bash
+npm install
+npm run dev
+```
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+With no environment variables set, the game runs with an in-memory store, which is enough for solo play against bots in development.
 
-## Learn More
+For online play, create a Supabase project, run the SQL in `supabase/migrations/`, and set these in `.env.local`:
 
-To learn more about Next.js, take a look at the following resources:
+```
+GAME_SECRET=<at least 16 random characters>
+SUPABASE_URL=<your project API URL>
+SUPABASE_SERVICE_ROLE_KEY=<your service_role key, server only>
+```
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+Never expose the service role key to the browser. Deployment steps are in [docs/DEPLOYING.md](docs/DEPLOYING.md).
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
+## Scripts
 
-## Deploy on Vercel
+```bash
+npm run dev        # development server
+npm run build      # production build
+npm run test       # unit tests (Vitest)
+npm run typecheck  # TypeScript check
+npm run lint       # ESLint
+```
 
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
+## Disclaimer
 
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+An independent fan project for learning purposes. It is not affiliated with or endorsed by any game publisher or trademark owner.
